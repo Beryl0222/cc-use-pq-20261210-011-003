@@ -42,7 +42,7 @@ export function openEvent(overrides: Partial<Extract<RecordInput,{type:'open'}>>
 export function draft(body = validText, revision = 1, startSplit?: number): RecordInput[] {
   const records: RecordInput[] = [{type:'begin',revision,author:'assistant'}];
   const parts = startSplit === undefined ? [body] : [body.slice(0,startSplit),body.slice(startSplit)];
-  for (const [index,part] of parts.entries()) records.push({type:'append',revision,part:index+1,body:part});
+  for (const [index,part] of parts.entries()) records.push({type:'append',revision,part:index+1,encoding:'text',body:part});
   records.push({type:'seal',revision});
   return records;
 }

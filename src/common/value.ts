@@ -1,18 +1,34 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 
+export type FragmentEncoding = 'text' | 'bytes';
+
+export interface FragmentRecord {
+  seq?: number;
+  part: number;
+  encoding: FragmentEncoding;
+  frameStart: number;
+  frameEnd: number;
+}
+
 export class FormatError extends Error {
   constructor(
     readonly code: string,
     message: string,
     readonly at?: number,
+    readonly records?: readonly FragmentRecord[],
   ) {
     super(message);
     this.name = 'FormatError';
   }
 }
 
-export function fail(code: string, message: string, at?: number): never {
-  throw new FormatError(code, message, at);
+export function fail(
+  code: string,
+  message: string,
+  at?: number,
+  records?: readonly FragmentRecord[],
+): never {
+  throw new FormatError(code, message, at, records);
 }
 
 export function object(value: unknown, label: string): Record<string, unknown> {
@@ -95,6 +111,18 @@ export function sha256(value: string | Uint8Array): string {
 
 export function hashField(value: unknown, label: string): string {
   if (typeof value !== 'string' || !/^[0-9a-f]{64}$/.test(value)) fail('digest', label + ' is not a SHA-256 digest');
+  return value;
+}
+
+export function base64Field(value: unknown, maxBytes: number, label: string): string {
+  if (typeof value !== 'string' || value.length === 0 ||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)) {
+    fail('text', label + ' is missing or is not canonical base64 data');
+  }
+  const bytes = Buffer.from(value, 'base64');
+  if (bytes.length === 0 || bytes.length > maxBytes) {
+    fail('text', label + ' is outside its byte limit');
+  }
   return value;
 }
 

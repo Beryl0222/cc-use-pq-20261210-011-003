@@ -142,7 +142,7 @@ export class JournalReader {
       if (this.journal.apply(event,frame) === 'duplicate') this.duplicates++;
     } catch (error) {
       if (error instanceof FormatError && error.at === undefined) {
-        throw new FormatError(error.code,error.message,frame.start);
+        throw new FormatError(error.code,error.message,frame.start,error.records);
       }
       throw error;
     }

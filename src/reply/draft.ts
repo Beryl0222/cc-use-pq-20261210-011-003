@@ -1,10 +1,13 @@
 import type { JournalEvent, Verdict } from '../capture/events.js';
+import type { FragmentEncoding, FragmentRecord } from '../common/value.js';
 import { fail } from '../common/value.js';
 import { ClaimAssessor, type AssessedClaim } from '../evidence/assessment.js';
 import { type ParserProgress, ReplyParser } from './markup.js';
 
 export interface InputSpan {
   part: number;
+  seq: number;
+  encoding: FragmentEncoding;
   frameStart: number;
   frameEnd: number;
   answerStart: number;
@@ -27,6 +30,7 @@ export interface DraftView {
   state: 'writing' | 'sealed' | 'abandoned';
   reason: string | null;
   parser: ParserProgress;
+  reply: string;
   claims: AssessedClaim[];
   reviewHistory: Decision[];
   activeReviews: Decision[];
@@ -55,8 +59,15 @@ export class Draft {
     if (!this.isWriting()) fail('draft-state','only a writing draft accepts fragments',frameStart);
     if (event.part !== this.spans.length + 1) fail('fragment-order','draft fragments must be consecutive',frameStart);
     const answerStart = this.parser.progress().bytes;
-    this.parser.append(event.body);
-    this.spans.push({part:event.part,frameStart,frameEnd,answerStart,answerEnd:this.parser.progress().bytes});
+    const record: FragmentRecord = {
+      seq:event.seq, part:event.part, encoding:event.encoding, frameStart, frameEnd,
+    };
+    if (event.encoding === 'bytes') this.parser.appendBytes(Buffer.from(event.bytes,'base64'), record);
+    else this.parser.append(event.body, record);
+    this.spans.push({
+      part:event.part, seq:event.seq, encoding:event.encoding,
+      frameStart, frameEnd, answerStart, answerEnd:this.parser.progress().bytes,
+    });
   }
 
   seal(assessor: ClaimAssessor): void {
@@ -92,7 +103,7 @@ export class Draft {
   view(): DraftView {
     return {
       revision:this.revision,author:this.author,state:this.state,reason:this.reason,
-      parser:this.parser.progress(),
+      parser:this.parser.progress(),reply:this.parser.reply(),
       claims:structuredClone(this.assessed),
       reviewHistory:this.history.map(row => ({...row})),
       activeReviews:[...this.active.values()].sort((a,b) => a.ordinal - b.ordinal).map(row => ({...row})),

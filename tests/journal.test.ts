@@ -123,7 +123,7 @@ test('review decisions are pinned to the exact claim, with current decision and 
 test('a withdrawn unfinished draft releases the slot without inventing a sealed claim', () => {
   const writing: RecordInput[] = [
     openEvent(),{type:'begin',revision:1,author:'assistant'},
-    {type:'append',revision:1,part:1,body:'rule|仍在等待{intake@'},
+    {type:'append',revision:1,part:1,encoding:'text',body:'rule|仍在等待{intake@'},
   ];
   assert.throws(() => inspect(capture(numbered([...writing,{type:'begin',revision:2,author:'assistant'}]))),hasCode('draft-overlap'));
   assert.throws(() => inspect(capture(numbered([...writing,{type:'close',reason:'下班'}]))),hasCode('draft-unfinished'));
@@ -193,14 +193,15 @@ test('comparison separates a moved claim, revised citation, and indistinguishabl
 
 test('source mapping refuses holes and exposes exact fragment-relative bounds', () => {
   const fragments = [
-    {part:1,frameStart:30,frameEnd:77,answerStart:0,answerEnd:9},
-    {part:2,frameStart:80,frameEnd:138,answerStart:9,answerEnd:19},
+    {part:1,seq:3,encoding:'text' as const,frameStart:30,frameEnd:77,answerStart:0,answerEnd:9},
+    {part:2,seq:4,encoding:'text' as const,frameStart:80,frameEnd:138,answerStart:9,answerEnd:19},
   ];
-  const origins = new AnswerOrigins(fragments);
+  const text = 'abcdefghijklmnopqrs';
+  const origins = new AnswerOrigins(fragments,text);
   assert.deepEqual(origins.trace({start:7,end:12}),[
-    {part:1,frame:{start:30,end:77},answer:{start:7,end:9},fragment:{start:7,end:9}},
-    {part:2,frame:{start:80,end:138},answer:{start:9,end:12},fragment:{start:0,end:3}},
+    {part:1,seq:3,encoding:'text',frame:{start:30,end:77},answer:{start:7,end:9},fragment:{start:7,end:9}},
+    {part:2,seq:4,encoding:'text',frame:{start:80,end:138},answer:{start:9,end:12},fragment:{start:0,end:3}},
   ]);
   assert.throws(()=>origins.trace({start:9,end:20}),hasCode('origin-range'));
-  assert.throws(()=>new AnswerOrigins([fragments[0]!,{...fragments[1]!,answerStart:10}]),hasCode('origin-order'));
+  assert.throws(()=>new AnswerOrigins([fragments[0]!,{...fragments[1]!,answerStart:10}],text),hasCode('origin-order'));
 });

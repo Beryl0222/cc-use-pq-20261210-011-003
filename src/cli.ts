@@ -130,6 +130,15 @@ try {
   const message = error instanceof Error ? error.message : String(error);
   const code = error instanceof FormatError ? error.code : (error as NodeJS.ErrnoException).code ?? 'error';
   const at = error instanceof FormatError && error.at !== undefined ? {offset:error.at} : {};
-  process.stderr.write(JSON.stringify({code,message,...at}) + '\n');
+  // A seal-time refusal names the original records whose bytes are involved,
+  // so the collector can inspect or re-capture them without guessing.
+  const records = error instanceof FormatError && error.records?.length
+    ? {records:error.records.map(record => ({
+        ...(record.seq === undefined ? {} : {seq:record.seq}),
+        part:record.part, encoding:record.encoding,
+        frame:{start:record.frameStart,end:record.frameEnd},
+      }))}
+    : {};
+  process.stderr.write(JSON.stringify({code,message,...at,...records}) + '\n');
   process.exitCode = code === 'usage' ? 2 : 1;
 }

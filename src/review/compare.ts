@@ -3,6 +3,7 @@ import type { AssessedClaim } from '../evidence/assessment.js';
 import type { Decision, DraftView } from '../reply/draft.js';
 import { assessReadiness, type Readiness } from './handoff.js';
 import type { JournalReport } from './journal.js';
+import { AnswerOrigins } from './traceback.js';
 
 interface ClaimVersion {
   ordinal: number;
@@ -10,6 +11,8 @@ interface ClaimVersion {
   evidence: string[];
   issues: string[];
   verdict: Decision['verdict'] | null;
+  /** Shape of the original records that carried the answer bytes. */
+  fragmentation: string[];
 }
 
 interface ComparisonEntry {
@@ -21,6 +24,7 @@ interface ComparisonEntry {
   evidenceChanged: boolean | null;
   reviewChanged: boolean | null;
   ordinalChanged: boolean | null;
+  fragmentationChanged: boolean | null;
 }
 
 export interface DraftComparison {
@@ -48,10 +52,21 @@ function issueKey(claim: AssessedClaim): string[] {
   return claim.issues.map(issue => issue.code).sort();
 }
 
+/**
+ * Describes how the answer bytes were split across original records, without
+ * including frame positions.  Two captures that show the same text but were
+ * fragmented differently therefore remain distinguishable.
+ */
+function fragmentationKey(draft: DraftView, start: number, end: number): string[] {
+  const origins = new AnswerOrigins(draft.fragments,draft.reply);
+  return origins.trace({start,end}).map(origin =>
+    origin.encoding + ':' + (origin.answer.end - origin.answer.start));
+}
+
 function indexDraft(index: Map<string,TopicEntry>, draft: DraftView, side: 'before'|'after'): void {
   const reviews = new Map(draft.activeReviews.map(review => [review.ordinal,review.verdict]));
   for (const claim of draft.claims) {
-    const {topic,text,ordinal,digest} = claim.claim;
+    const {topic,text,ordinal,digest,start,end} = claim.claim;
     const match = canonical([topic,text]);
     let group = index.get(match);
     if (!group) {
@@ -61,13 +76,14 @@ function indexDraft(index: Map<string,TopicEntry>, draft: DraftView, side: 'befo
     group[side].push({
       ordinal,digest,evidence:referenceKey(claim),issues:issueKey(claim),
       verdict:reviews.get(ordinal) ?? null,
+      fragmentation:fragmentationKey(draft,start,end),
     });
   }
 }
 
 function classify(group: TopicEntry): ComparisonEntry {
   const {before,after} = group;
-  const empty = {evidenceChanged:null,reviewChanged:null,ordinalChanged:null};
+  const empty = {evidenceChanged:null,reviewChanged:null,ordinalChanged:null,fragmentationChanged:null};
   if (!before.length) return {...group,relation:'new',...empty};
   if (!after.length) return {...group,relation:'removed',...empty};
   if (before.length !== 1 || after.length !== 1) return {...group,relation:'ambiguous',...empty};
@@ -77,6 +93,7 @@ function classify(group: TopicEntry): ComparisonEntry {
     evidenceChanged:canonical([first.evidence,first.issues]) !== canonical([next.evidence,next.issues]),
     reviewChanged:first.verdict !== next.verdict,
     ordinalChanged:first.ordinal !== next.ordinal,
+    fragmentationChanged:canonical(first.fragmentation) !== canonical(next.fragmentation),
   };
 }
 
